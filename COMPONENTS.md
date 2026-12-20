@@ -105,19 +105,20 @@
 
 | 组件 | 符号 / 位置 | 职责 |
 | --- | --- | --- |
-| 配置 | `TITLES`、`REGION_TABS`、`lastGenderBoxText`、`lastBrowsingTabs` | 六个区块名（地域/年龄/性别/用户内容浏览/手机品牌/手机价格）；地域维度优先级 **城市 → 城市级别 → 省份**；后两者暂存性别容器原文与下钻概况，供诊断快照回传 |
+| 配置 | `TITLES`、`REGION_TITLES`、`REGION_TABS`、`PROVINCES`、`CITY_LEVELS`、`lastGenderBoxText`、`lastBrowsingTabs` | 六个区块名（地域/年龄/性别/用户内容浏览/手机品牌/手机价格）；新版地域是「省份 / 城市级别 / 城市」三张地图卡片，`REGION_TITLES` 用于定位；地域维度优先级 **城市 → 城市级别 → 省份**；`PROVINCES`/`CITY_LEVELS` 用于按类目名判断数据维度；后两者暂存性别容器原文与兴趣采集概况，供诊断快照回传 |
 | 页型识别 | `detectPage()`、`pageLabel()` | 按 URL 识别 keyword（`/analysis?keyword=`）/ topic（`/analysis?topic=`）/ daren（`/daren/detail`）/ video（`/videoanalysis`）；区块按页面实际存在探测，缺失自动跳过（达人页无内容浏览块，仅达人页有手机分布块） |
-| 页名 | `pageName()`、`textOf()` | **状态栏 / 综合排名页标题 / 导出文件名的唯一来源（同源）**（导出表内不再单列关键词）。四种页面各自按真实渲染元素取值，不做坐标/黑名单排除：关键词页与话题页取页头筛选行的主题 chip（`.filterDate-*` 内的 `.tag-*`，优先取与 URL keyword 完全一致的那个，并排除日期类 chip（近7天 / 2024-01 等），取不到回退 URL 参数）；达人页取作者资料卡昵称（`.author-*` 卡片内的 `.nickname-*`，回退 `达人+uid`）；视频页取视频详情卡标题（`.videoAnalysis-* → .tabHead-* → span.title-*`，回退 `视频+id`）。类名为 CSS Modules（语义前缀 + 构建哈希），按前缀匹配；页名在切页签/下钻之前采集，避免标题元素被重渲染 |
+| 页名 | `pageName()`、`textOf()` | **状态栏 / 综合排名页标题 / 导出文件名的唯一来源（同源）**（导出表内不再单列关键词）。四种页面各自按真实渲染元素取值，不做坐标/黑名单排除：关键词页与话题页取页头筛选行的主题 chip（`.filterDate-*` 内的 `.tag-*`，优先取与 URL keyword 完全一致的那个，并排除日期类 chip（近7天 / 2024-01 等），取不到回退 URL 参数）；达人页取作者资料卡昵称（`.author-*` 卡片内的 `.nickname-*`，回退 `达人+uid`）；视频页取视频详情卡标题（`.videoAnalysis-* → .tabHead-* → span.title-*`，回退 `视频+id`）。类名为 CSS Modules（语义前缀 + 构建哈希），按前缀匹配；页名在切页签之前采集 |
 | 基础工具 | `sleep()`、`bridge()`、`rectOf()`、`isVisible()` | 延时；统一封装 `window.DyBridge` 回传（桥不存在时静默，便于桌面浏览器调试）；安全取 `getBoundingClientRect`；按 display/visibility/opacity 与尺寸判定元素可见 |
-| 区块定位 | `findTitleMarks()`、`sectionFor()`、`getCharts(marks)`、`findChartIn()`、`sectionRoot()`、`hasTitle()` | TreeWalker 扫纯文本节点定位标题；按垂直 + 水平距离判定图表归属（同高时取水平中心更近者）；收集图表容器与 tooltip 兄弟节点，标题定位不全时按出现顺序逐个补位；`getCharts` 可复用调用方已算出的标题位置，避免一次抓取里重复全文档遍历；`sectionRoot` 取含 canvas 的最低祖先；`hasTitle` 判断区块标题是否在场 |
-| canvas 采集 | `parseTip()`、`scanCanvas()`、`scanSection()` | 解析 tooltip 的「占比 / TGI」：先剥空白与「点击查看兴趣详情」，去千分位后同时兼容负 TGI 与 `TGI--` 占位，只有占比没有 TGI 的形态（手机分布）也收；`scanCanvas` 按 4 行 y（0.12/0.3/0.5/0.72）× 56 列 x 步进派发合成 mousemove，并记住上一次 tooltip 文本，只有内容变化才解析，避免把残留 tooltip 当新柱；`scanSection(title)` 先按标题找图表，找不到再退回 `sectionRoot(title)` 内的 `.lightcharts-container` 兜底扫描 |
-| 地域采集 | `parseRegionTable()`、`clickTab()`、`extractRegion()` | 解析 DOM 表格；切换子维度页签（限定在含「地域分布」的祖先容器内点击，避免误点页面其它同名 tab）；页签切换失败时跳过后续维度，避免同一份表格重复写入多个维度；全部维度都失败时把当前视图的数据归到「最后成功切换的维度」，而不是排名页不认识的「当前视图」（否则会被整段丢弃） |
-| 通用区块采集 | `parseTableNear()`、`extractGeneric()` | 手机品牌/价格分布：优先 canvas 扫描，空则退「标题附近含 排名+TGI 表头容器」的 DOM 表格解析；标题不在场直接跳过 |
-| 性别采集 | `nearestCommon()`、`extractGender()` | 取「男性 / 女性」标签的最小公共祖先容器隔离解析；紧邻正则避免命中介绍文案 |
-| 兴趣下钻采集 | `browsingChart()`、`chartStale()`、`drillHost()`、`backButton()`、`clickChart()`、`sweepBars()`、`extractBrowsing()` | 「用户内容浏览分布」实为**柱状图**：单行扫 x 读出全部主标签 → 逐个点击柱体下钻（点击 y 取 0.80，落在柱体上）→ 扫子层 → 点「返回上一级」回主层；子标签名为「主标签_子标签」，并把主标签写入 `父类` 字段；输出 `时尚` / `时尚_穿搭` 平铺行 |
-| 输出 | `csvEscape()`、`buildCsv()` | CSV 转义（逗号 / 双引号 / CR / LF / **制表符**）；按固定区块顺序 + 维度组装 CSV（表头 `区块,分类,占比,TGI,父类`）；固定顺序之外的新增区块追加在末尾，避免静默丢数据；`父类` 由下钻时的主标签显式写入，供排名侧判定二级类目，不再依赖 `_` 命名约定 |
-| 流程编排 | `scrollThrough()`、`rowCount()`、`countRows()`、`extractAll()` | 整页滚动逼出懒加载图表后回顶；`rowCount` 兼容「平铺数组」与「页签对象」两种区块结构；`countRows` 汇总全部区块；采集顺序固定为「年龄 → 手机品牌/价格 → 兴趣下钻 → 性别 → 地域」（地域会切子页签重渲染，必须放最后），页名在切页签之前采集 |
-| 诊断快照 | `dumpNearTitle()`、`probeCanvasTip()`、`debug`（随结果回传） | `dumpNearTitle` 从标题向上最多 4 层 dump 文本节点（标记 `[L]` 叶子 / `[C]` 容器）；`probeCanvasTip` 沿 canvas 单行派发 30 次 mousemove 采集 tooltip 文本；`debug` 含标题命中位置、图表归属、性别容器原文、兴趣下钻概况（主标签数 / 成功下钻数 / 行数）；**仅在 0 行时**追加 DOM dump 与 canvas 探针，正常抓取路径不再做这几轮全文档扫描 |
+| **React 数据层（2026-12 改版首选）** | `findFiberKey()`、`fiberOf()`、`harvestFrom()`、`harvestObj()`、`harvestHooks()`、`normalizeRows()`、`classifyRows()`、`parseFansData()`、`applyReact()` | 新版把「省份/城市/年龄/性别/兴趣」数据放在 React 组件的 props 与 hooks 里（地图与 tooltip 只是渲染结果），因此从区块标题元素沿 `__reactFiber$` 向上读取原始数组，直接拿到完整精度：`province / city / yuntu_city_level / province_city / age / gender / douyin_interest_category`；达人页解析 `fansData` 的 `Province/City/CityLabel/Age/Gender/DeviceBrand/DevicePrice` JSON 字符串并按 `_Tgi` 合并；兴趣父类数据自带 `child_list`，直接展开成二级行（`父类` 列）；`classifyRows` 按类目名兜底识别维度（生产包变量名被压缩，不能只靠键名） |
+| 区块定位 | `findTitleMarks()`、`findTitleEl()`、`sectionFor()`、`getCharts(marks)`、`findChartIn()`、`sectionRoot()`、`nearestSectionTitle()`、`hasTitle()` | TreeWalker 扫纯文本节点定位标题；按垂直 + 水平距离判定图表归属（同高时取水平中心更近者）；`getCharts` 以「画布 + `lightcharts-container` 祖先」识别图表，再从画布向上 5 层找 `.lightcharts-tooltip`（找不到退化为 class 含 tooltip 的元素）；`nearestSectionTitle` 用「只含一个标题文本节点」的最近祖先判断画布属于哪个卡片，避免把年龄/兴趣图表混进地域 |
+| canvas 采集 | `parseTipRows()`、`scanCanvas()`、`scanSection()` | 新版 tooltip 是 React 卡片：`占比 / 14.26% / TGI / 125.72 / 广东省(排名 1)`——数值在前、名称在最后一行；旧版「名称在前」的形态仍兼容；兴趣卡片没有「占比」标签（只有 `14.26%` + 名称）也收；名称统一剥掉 `(排名 N)` 与「点击查看兴趣详情」；`scanCanvas` 按 4 行 y × 56 列 x 派发合成 mousemove，只解析变化后的 tooltip |
+| 地域采集 | `parseRegionTable()`、`clickTab()`、`extractRegion()`、`sweepRegion()` | 先解析达人页仍保留的「排名 / 省份 / 分布占比 / TGI指数」表格；新版地图页签（省份 / 城市级别 / 城市）切换后扫描卡片内可见地图画布，按画布所属卡片标题归到对应维度；页签切换失败时跳过该维度，避免同一份数据重复写入多个维度 |
+| 通用区块采集 | `parseTableNear()`、`extractGeneric()` | 手机品牌/价格分布：React 层优先；空则 canvas 扫描；再空则退「标题附近含 排名+TGI 表头容器」的 DOM 表格解析；标题不在场直接跳过 |
+| 性别采集 | `nearestCommon()`、`extractGender()` | 新版是「男性 / 占比 / 52% / TGI / 101」的 DOM 文本，压平后按紧邻正则解析，兼容旧版「男性占比52%TGI101」；同时保留按行结构兜底 |
+| 兴趣采集 | `browsingChart()`、`chartStale()`、`sweepBars()`、`extractBrowsing()` | 新版兴趣子类直接由数据层的 `child_list` 提供，**不再需要点柱子下钻 / 返回上一级**；canvas 兜底时只扫主标签极化柱图（单行扫 x），并在诊断里标注「子类由数据层提供」 |
+| 输出 | `csvEscape()`、`buildCsv()` | CSV 转义（逗号 / 双引号 / CR / LF / **制表符**）；按固定区块顺序 + 维度组装 CSV（表头 `区块,分类,占比,TGI,父类`）；固定顺序之外的新增区块追加在末尾，避免静默丢数据；`父类` 由数据层的 `child_list` 显式写入，供排名侧判定二级类目，不再依赖 `_` 命名约定 |
+| 流程编排 | `scrollThrough()`、`rowCount()`、`countRows()`、`extractAll()` | 整页滚动逼出懒加载图表后回顶；`rowCount` 兼容「平铺数组」与「页签对象」两种区块结构；采集按三层降级：**A. React 数据层 → B. DOM 表格/性别文本 → C. canvas tooltip**，React 已取到的区块不再扫 canvas（改版后 3 张地图 + 4 张图表全扫一遍要十几秒）；地域只缺维度时用表格/地图补齐并合并 |
+| 诊断快照 | `dumpNearTitle()`、`probeCanvasTip()`、`debug`（随结果回传） | `dumpNearTitle` 从标题向上最多 4 层 dump 文本节点（标记 `[L]` 叶子 / `[C]` 容器）；`probeCanvasTip` 沿 canvas 单行派发 30 次 mousemove 采集 tooltip 文本；`debug` 含页型、`fiber` 是否可用、命中的维度 `dims`、各区块来源 `sources`、各区块行数 `counts`、性别容器原文、兴趣采集概况；**仅在 0 行时**追加 DOM dump 与 canvas 探针 |
 | 触发组件 | `window.__dyRun()`、`watch()` | 四种页面统一**手动触发**：`__dyRun` 由原生「开始抓取」按钮调用，带 `__dyRunning` 重入保护，结束后 `onResult` / `onError` 回传；`watch` 每 1s 探测「有 canvas 且命中区块标题」，就绪后不再每秒重扫整页，仅在 SPA 路由（`location.href`）变化时重新探测并提示；300 次（约 5 分钟）仍未就绪则提示检查页面；脚本本身从不自动抓取 |
 
 ---
@@ -289,7 +290,7 @@ https://yejiawei19991118.github.io/douyin-index-tool/douyin-index-extract.user.j
 
 1. App Store 安装 **Userscripts**（Safari 扩展），在「设置 → Safari → 扩展」里启用，并允许其访问 `creator.douyin.com`
 2. Safari 直接打开上面的 `.user.js` 地址 → 扩展会提示安装脚本
-3. 打开抖音创作者中心的人群分析页，等图表渲染完成后点右下角「抓取数据」（页面会自动滚动、逐个下钻）；也可先在悬浮面板输入关键词，用四个入口直达对应页面
+3. 打开抖音创作者中心的人群分析页，等图表渲染完成后点右下角「抓取数据」（页面会自动滚动并读取数据层）；也可先在悬浮面板输入关键词，用四个入口直达对应页面
 4. 抓完点「复制 CSV」→ 切到主屏的 PWA → 点「粘贴 CSV」；复制被拒时改用「下载 CSV」，再从「文件」App 导入
 
 桌面 Chrome 也可用篡改猴（Tampermonkey）安装同一脚本。**风险**：采集依赖页面 CSS Modules 类名与 canvas tooltip 结构，抖音改版可能导致失效；高频抓取有账号风控风险，请控制频率并自行评估合规性。
